@@ -1,0 +1,7 @@
+numpy>=1.26
+scipy>=1.11
+nibabel>=5.2
+SimpleITK>=2.3
+scikit-image>=0.25
+matplotlib>=3.7
+plotly>=5.18
