@@ -1,0 +1,3 @@
+--- ROI Meta Data ---
+Size (Voxels): 155 105 36
+Location (Voxels): 190 172 94
