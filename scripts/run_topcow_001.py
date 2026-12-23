@@ -4,6 +4,7 @@ Dependencies: numpy, scipy, nibabel, SimpleITK, scikit-image, matplotlib, plotly
 Run: python scripts/run_topcow_001.py
 """
 import json
+import mra_common
 import time
 
 import nibabel as nib
@@ -30,9 +31,7 @@ def read(modality):
     label = nib.load(DATA / "cow_seg_labelsTr" / f"{stem}.nii.gz")
     if image.shape != label.shape or not np.allclose(image.affine, label.affine):
         raise ValueError(f"Image and annotation grid mismatch for {stem}")
-    _, sizes, locations = (DATA / "roi_loc_labelsTr" / f"{stem}.txt").read_text().splitlines()
-    size = np.fromstring(sizes.split(":")[1], sep=" ", dtype=int)
-    start = np.fromstring(locations.split(":")[1], sep=" ", dtype=int)
+    start, size = mra_common.read_roi(DATA / "roi_loc_labelsTr" / f"{stem}.txt")
     if np.any(start < 0) or np.any(size < 1) or np.any(start + size > image.shape):
         raise ValueError(f"ROI is outside {stem}")
     raw = image.get_fdata(dtype=np.float32, caching="unchanged")
@@ -50,19 +49,14 @@ def read(modality):
 
 def preprocess(case):
     raw, spacing = case["raw"], case["spacing"]
-    # Sample nonzero MRA intensities for a robust whole-image intensity window.
-    sample = raw[::2, ::2, ::2]
-    bounds = CT_WINDOW if case["name"] == "ct" else tuple(np.percentile(sample[sample > 0], [2, 99.7]))
-    normalized = np.clip((raw - bounds[0]) / (bounds[1] - bounds[0]), 0, 1).astype(np.float32)
+    bounds = CT_WINDOW if case["name"] == "ct" else mra_common.bounds(raw,2)
+    normalized = mra_common.normalize(raw,bounds).astype(np.float32)
     smoothed = ndi.gaussian_filter(normalized, DENOISE_MM / spacing)
     case.update(window=list(map(float, bounds)), normalized=normalized, smooth=smoothed)
 
 
 def box(case, margin_mm=0):
-    margin = np.ceil(margin_mm / case["spacing"]).astype(int)
-    start = np.maximum(0, case["start"] - margin)
-    end = np.minimum(case["raw"].shape, case["start"] + case["size"] + margin)
-    return start, tuple(slice(a, b) for a, b in zip(start, end))
+    return mra_common.box(case["start"],case["size"],case["raw"].shape,case["spacing"],margin_mm)
 
 
 def to_sitk(array, reference, start=None):
